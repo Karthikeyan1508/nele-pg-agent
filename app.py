@@ -179,7 +179,7 @@ def seed():
         if not late:
             q("insert into payments(tenant_id,link_id,amount,paid,month,url,status,method,paid_ts) values(?,?,?,?,?,'','paid','upi',?)",
               (tid, f"seed_{tid}_{month()}", rent, rent, month(), f"{month()}-04 10:15:00"))
-        for back in (3, 2, 1):  # rent history; the late payers pay on the 14th
+        for back in (() if os.getenv("SEED_NO_HISTORY") else (3, 2, 1)):  # rent history; the late payers pay on the 14th
             m = shift_month(back)
             q("insert into ledger(tenant_id,month,due,paid,status) values(?,?,?,?,'paid')", (tid, m, rent, rent))
             q("insert into payments(tenant_id,link_id,amount,paid,month,url,status,method,paid_ts) values(?,?,?,?,?,'','paid',?,?)",
