@@ -155,7 +155,7 @@ def seed_employees():
 def seed():
     if q("select 1 from tenants"):
         return
-    # (name, phone, language, late payer). Only Kiran, Dhananjayadas and Atrinandan are unpaid this month; the rest are paid demo tenants.
+    # (name, phone, language, late payer). Only Kiran, Dhananjayadas and Atrinandan (plus the optional DEMO_CALLER_PHONE tenant) are unpaid this month; the rest are paid demo tenants.
     # Tenants are spread randomly over the rooms, never beyond a room's bed count (fixed seed, so the layout is stable).
     # Kiran is an extra late payer for the demo (his number is not the owner or demo-caller number).
     rows = [("Kiran", "9800000101", "en", 1), ("Dhananjayadas", "9482163328", "en", 1),
@@ -164,6 +164,8 @@ def seed():
             ("Rohan", "9800000201", "hi", 0), ("Priya", "9800000202", "bn", 0),
             ("Vikram", "9800000203", "hi", 0), ("Joseph", "9800000204", "ml", 0),
             ("Atrinandan", "7019209511", "en", 1)]
+    if os.getenv("DEMO_CALLER_PHONE"):  # a late payer on the demo caller's own phone, so the rent call works on a fresh database
+        rows.append(("Keshava", os.environ["DEMO_CALLER_PHONE"], "en", 1))
     rng = random.Random(7)
     free = {room: v["sharing"] for room, v in ROOMS.items()}
     for n, p, lang, late in rows:
