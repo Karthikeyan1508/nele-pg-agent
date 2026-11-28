@@ -165,3 +165,18 @@ def test_part_payment_call_sends_a_link_for_that_amount_and_promises_only_the_ba
     A.q("insert into calls(tenant_id,month,status,text,turn) values(?,?,'ringing','',3)", (t["id"], A.month()))
     asyncio.run(A.tenant_turn(A.q.last, "again", pre, "Tenant: again"))
     assert A.q("select count(*) n from payments where tenant_id=? and amount=5000", (t["id"],))[0]["n"] == before
+
+
+def test_tenant_names_match_by_sound_and_script(c, monkeypatch):
+    A.q("update tenants set status='active', name='Atrinandan' where name like 'Atri%'")
+    for heard in ("Atrinandan", "Athrinandhan", "atri nandan"):
+        assert A.find_tenant(name=heard)["name"] == "Atrinandan", heard
+    assert A.find_tenant(name="Dhanajayadas")["name"] == "Dhananjayadas"
+
+    async def fake_text(system, user):
+        return "Athri Nandan"
+    monkeypatch.setattr(A, "LLM", True)
+    monkeypatch.setattr(A, "llm_text", fake_text)
+    A.TR_CACHE.clear()
+    out = asyncio.run(A.call_tool("get_dues", {"tenant_name": "ಅತ್ರಿ ನಂದನ್"}, "owner"))
+    assert "error" not in out and out["dues"][0]["name"] == "Atrinandan"

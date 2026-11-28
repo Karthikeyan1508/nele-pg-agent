@@ -397,14 +397,21 @@ def tenant_row(tid):
     return r[0]
 
 
+def sound(s):
+    """A name reduced to how it sounds, so spelling variants such as Atrinandan and Athrinandhan compare equal."""
+    s = re.sub(r"[^a-z]", "", (s or "").lower())
+    s = re.sub(r"([tdbkgcpsj])h", r"\1", s).replace("w", "v").replace("z", "j")
+    return re.sub(r"(.)\1+", r"\1", s)
+
+
 def find_tenant(tid=None, name=None):
     if tid:
         return tenant_row(int(tid))
     r = q("select * from tenants where status='active' and (lower(name)=lower(?) or room=?)", (name or "", name or ""))
     if not r:  # spoken or mistyped names: "Dhananjay", "dhanajaya das"
-        key = re.sub(r"[^a-z]", "", (name or "").lower())
+        key = sound(name)
         rows = q("select * from tenants where status='active'")
-        norm = {t["id"]: re.sub(r"[^a-z]", "", t["name"].lower()) for t in rows}
+        norm = {t["id"]: sound(t["name"]) for t in rows}
         hits = [t for t in rows if key and len(key) >= 3 and (key in norm[t["id"]] or norm[t["id"]] in key or norm[t["id"]].startswith(key[:5]))]
         if not hits:
             close = difflib.get_close_matches(key, list(norm.values()), n=2, cutoff=0.7)
@@ -768,7 +775,7 @@ async def call_tool(name, args, role="owner", tenant_id=None):
         args["tenant_id"] = tenant_id  # tenants can only act on themselves
     elif "tenant_name" in args:  # owner may say "Ankit" or "204"
         try:
-            args["tenant_id"] = find_tenant(name=str(args.pop("tenant_name")))["id"]
+            args["tenant_id"] = find_tenant(name=await english_name(str(args.pop("tenant_name"))))["id"]  # a Kannada or Hindi spelling is written in English letters first
         except ToolError as e:
             return {"error": str(e)}
     try:
