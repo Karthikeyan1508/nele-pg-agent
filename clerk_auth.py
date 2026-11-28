@@ -47,9 +47,7 @@ def verify(token: str) -> dict:
                         options={"require": ["exp", "sub"], "verify_iss": bool(issuer)})
     parties = [p.strip() for p in os.getenv("CLERK_AUTHORIZED_PARTIES", "").split(",") if p.strip()]
     if parties and claims.get("azp") not in parties:
-        # tokens minted through Clerk's Backend API carry no azp; they are accepted only while CLERK_ALLOW_NO_AZP=1 (off by default, for scripted tests)
-        if not (os.getenv("CLERK_ALLOW_NO_AZP") == "1" and "azp" not in claims):
-            raise jwt.InvalidTokenError("azp not allowed")
+        raise jwt.InvalidTokenError("azp not allowed")
     return claims
 
 

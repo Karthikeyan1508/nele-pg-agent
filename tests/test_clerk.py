@@ -98,11 +98,3 @@ def test_public_host_serves_owner_routes_only_with_a_valid_login(c, monkeypatch)
         monkeypatch.delenv(k, raising=False)
     assert c.get("/tenants", headers=web).status_code == 404  # no login configured: owner routes stay hidden on the public host
 
-
-def test_token_without_azp_is_refused_unless_explicitly_allowed(c, monkeypatch):
-    monkeypatch.setenv("CLERK_AUTHORIZED_PARTIES", "http://localhost:3001")
-    no_azp = jwt.encode({"sub": "user_1", "iss": ISS, "exp": int(time.time()) + 300, "metadata": {"role": "owner"}}, PRIV, algorithm="RS256")
-    assert c.get("/tenants", headers=bearer(no_azp)).status_code == 401
-    monkeypatch.setenv("CLERK_ALLOW_NO_AZP", "1")
-    assert c.get("/tenants", headers=bearer(no_azp)).status_code == 200
-    assert c.get("/tenants", headers=bearer(token(azp="http://evil.example"))).status_code == 401  # a wrong azp is still refused
