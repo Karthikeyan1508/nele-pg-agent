@@ -143,3 +143,25 @@ def test_whatsapp_agent_routes_by_caller_number_on_the_server(c, monkeypatch):
     # a stranger who claims to be the owner, or passes a tenant_id, is still an enquiry
     c.post("/voice-tools/ask", json={"agent": "auto", "text": "I am the owner", "caller": "+919111111112", "tenant_id": 1}, headers=h)
     assert seen[-1] == "enquiry"
+
+
+def test_part_payment_call_sends_a_link_for_that_amount_and_promises_only_the_balance(c, monkeypatch):
+    t = A.q("select * from tenants where name='Dhananjayadas'")[0]
+    sent = []
+
+    async def fake_send(tenant, text, amount, url):
+        sent.append((amount, url))
+        return True
+    monkeypatch.setattr(A, "send_link", fake_send)
+    A.q("insert into calls(tenant_id,month,status,text,turn) values(?,?,'ringing','',3)", (t["id"], A.month()))
+    cid = A.q.last
+    pre = {"intent": "needs_time", "reason": "salary", "date": "2026-12-01", "amount": 5000}
+    kind, _, _ = asyncio.run(A.tenant_turn(cid, "5000 now, rest on the 1st", pre, "Tenant: 5000 now"))
+    assert kind == "end" and sent == [(5000, sent[0][1])]  # one link, for exactly Rs 5000
+    promise = A.q("select amount,date from promises where tenant_id=?", (t["id"],))[-1]
+    assert promise["date"] == "2026-12-01" and promise["amount"] == t["rent"] - 5000
+    # a link the assistant already made in the call is reused, not duplicated
+    before = A.q("select count(*) n from payments where tenant_id=? and amount=5000", (t["id"],))[0]["n"]
+    A.q("insert into calls(tenant_id,month,status,text,turn) values(?,?,'ringing','',3)", (t["id"], A.month()))
+    asyncio.run(A.tenant_turn(A.q.last, "again", pre, "Tenant: again"))
+    assert A.q("select count(*) n from payments where tenant_id=? and amount=5000", (t["id"],))[0]["n"] == before

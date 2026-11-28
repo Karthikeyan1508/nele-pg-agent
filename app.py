@@ -1320,6 +1320,21 @@ async def tenant_turn(cid, said, pre=None, dialogue=None):
     if pending <= 0:
         return await finish("already_paid", "Your rent is already paid. Thank you.", "already paid")
     r = pre or await classify(convo, pending)
+    part = int(r["amount"]) if str(r.get("amount") or "").isdigit() else 0
+    if 0 < part < pending and r.get("intent") in ("pay_now", "needs_time"):
+        # a part payment today, maybe the rest later: send a link for exactly that amount, and promise only the balance
+        link = (q("select * from payments where tenant_id=? and amount=? and status!='paid' and ts>=datetime('now','-1 hour') order by id desc limit 1", (t["id"], part))
+                or [await make_link(t, part, month())])[0]  # the assistant may have made this link during the call: reuse it
+        ok = await send_link(t, f"Rent of Rs {part} for room {t['room']}. Pay here:", part, link["url"])
+        date, reason = parse_date(r.get("date")), (r.get("reason") or "").strip()[:200]
+        if date:
+            q("delete from promises where tenant_id=? and date(ts)=date('now') and date=?", (t["id"], date))  # drop one the assistant logged with a different amount
+            await t_log_promise(t["id"], pending - part, date, reason or "part payment")
+        later = f" Rest (₹{pending - part}) promised on {date}." if date else ""
+        return await finish("will_pay_now" if ok else "link_not_delivered",
+                            "I have sent the payment link on WhatsApp. Thank you." if ok else "Thank you. The owner will send you the payment link.",
+                            f"will pay ₹{part} now, link sent on WhatsApp.{later}" if ok else f"will pay ₹{part} now, but WhatsApp could not deliver the link. Please share it: {link['url']}.{later}",
+                            reason or None, date)
     if r.get("intent") == "pay_now":
         amt = int(r.get("amount") or pending)
         amt = pending if amt <= 0 or amt > pending else amt
