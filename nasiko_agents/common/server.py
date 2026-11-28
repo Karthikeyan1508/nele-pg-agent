@@ -105,9 +105,16 @@ async def think(text, meta, traceparent, calls):
         body = {"model": MODEL, "messages": msgs, "temperature": 0.2, **({"tools": spec["tools"]} if spec["tools"] else {})}
         keys = [k.strip() for k in LLM_KEY.split(",") if k.strip()] or [""]  # several keys may be given, comma separated: the next one is tried after a 429
         async with httpx.AsyncClient(timeout=90) as c:
+            bad_calls = 0
             for i, key in enumerate(keys):
                 headers = {"Authorization": f"Bearer {key}", **({"traceparent": traceparent} if traceparent else {})}  # the router needs the live flow
-                r = await c.post(f"{LLM_URL}/chat/completions", json=body, headers=headers)
+                while True:
+                    r = await c.post(f"{LLM_URL}/chat/completions", json=body, headers=headers)
+                    if r.status_code == 400 and bad_calls < 2:  # the model sometimes writes a malformed tool call (tool_use_failed): asking again usually works
+                        bad_calls += 1
+                        print("model returned 400, retrying:", r.text[:300])
+                        continue
+                    break
                 if r.status_code != 429 or i == len(keys) - 1:
                     break
         r.raise_for_status()

@@ -976,6 +976,8 @@ async def agent_turn(text, role, tenant, history):
             return reply, calls or TOOL_LOG.pop(turn, [])
         except Exception as e:
             print("nasiko failed:", e)
+            if role == "owner":  # the owner reads Kannada: a ready-made line, since translating needs Nasiko too
+                return "ಕ್ಷಮಿಸಿ, ಸಹಾಯಕ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", []
             return "Nasiko is unavailable right now. Please try again in a moment.", []
         finally:
             TOOL_LOG.pop(turn, None)
