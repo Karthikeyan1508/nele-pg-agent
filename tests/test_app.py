@@ -568,7 +568,7 @@ def test_onboarding_needs_owner_confirmation(c):
     c.post("/whatsapp/simulate", data={"text": "onboard Asha 9876500077 room 204"})
     ob = A.q("select * from onboarding where phone='9876500077'")[0]
     assert ob["status"] == "pending_confirm"
-    assert any("Call Asha on 9 8 7 6 5 0 0 0 7 7 for room 204" in t for t in owner_out())  # read back, digit by digit
+    assert any("Asha" in t and "9 8 7 6 5 0 0 0 7 7" in t and "ಕೊಠಡಿ 204" in t for t in owner_out())  # read back in Kannada, digit by digit
     assert not A.q("select 1 from messages where text like ?", (f"%{ob['token']}%",))  # nothing sent yet
 
     c.post("/whatsapp/simulate", data={"text": "yes"})
@@ -1046,3 +1046,11 @@ def test_nasiko_token_can_come_from_the_environment(monkeypatch):
     monkeypatch.setattr(A, "NASIKO_KEY", "")
     A.NASIKO_TOKEN.update(value=None, expires=0)
     assert asyncio.run(A.nasiko_token()) == "tok_from_env"
+
+
+def test_spoken_yes_and_no_in_every_script_count():
+    for word in ("Yes.", "ಹೌದು", "ಯೆಸ್.", "ಓಕೆ", "ಆಯ್ತು", "हाँ", "यस", "ಸರಿ ಮಾಡಿ"):
+        assert A.is_yes_no(word) and not A.NO_WORDS.match(word), word
+    for word in ("No.", "ಬೇಡ", "ಇಲ್ಲ", "ನೋ", "नहीं"):
+        assert A.is_yes_no(word) and A.NO_WORDS.match(word), word
+    assert not A.is_yes_no("who has not paid rent this month please")

@@ -1094,8 +1094,8 @@ async def wa_download(media_id):
         return (await c.get(meta["url"], headers=h)).content
 
 
-YES_WORDS = re.compile(r"\W*(yes|yeah|yep|yup|ok|okay|sure|confirm|confirmed|go ahead|do it|please do|haan|haa|houdu|howdu|sari|correct|right)\b|ಹೌದು|ಸರಿ|हाँ|हां", re.I)
-NO_WORDS = re.compile(r"\W*(no|nope|cancel|stop|nahi|illa|don'?t|do not)\b|ಬೇಡ|ಇಲ್ಲ|नहीं", re.I)
+YES_WORDS = re.compile(r"\W*(yes|yeah|yep|yup|ok|okay|sure|confirm|confirmed|go ahead|do it|please do|haan|haa|houdu|howdu|sari|correct|right)\b|ಹೌದು|ಹೌದ|ಹೂಂ|ಯೆಸ್|ಯಸ್|ಯೇಸ್|ಓಕೆ|ಒಕೆ|ಆಯ್ತು|ಆಗಲಿ|ಸರಿ|ಮಾಡಿ|हाँ|हां|हा|यस|ठीक|ओके|ஆம்", re.I)
+NO_WORDS = re.compile(r"\W*(no|nope|cancel|stop|nahi|illa|don'?t|do not)\b|ಬೇಡ|ಇಲ್ಲ|ನೋ|ನಹಿ|नहीं|नो|ना", re.I)
 
 
 def is_yes_no(text):
@@ -1488,7 +1488,8 @@ async def t_start_onboarding(name, phone, room, language="hi", call=True):
     audit("owner", "onboarding_prepared", {"id": oid, "name": name, "room": room})
     # nothing is called or sent until the owner says yes: a misheard number must not ring a stranger
     return {"onboarding_id": oid, "status": "pending_confirm",
-            "readback": f"{'Call' if call else 'Send the form to'} {name} on {' '.join(phone)} for room {room}, {ROOMS[room]['sharing']}-sharing"}
+            "readback": (f"{name} ಅವರಿಗೆ ಕರೆ ಮಾಡಿ, ಅವರ ವಿವರಗಳನ್ನು ದೃಢಪಡಿಸಿ ವಾಟ್ಸಾಪ್‌ನಲ್ಲಿ ಫಾರ್ಮ್ ಕಳುಹಿಸಲೇ?" if call else f"{name} ಅವರಿಗೆ ವಾಟ್ಸಾಪ್‌ನಲ್ಲಿ ಫಾರ್ಮ್ ಕಳುಹಿಸಲೇ?")
+                + f" ಸಂಖ್ಯೆ {' '.join(phone)}, ಕೊಠಡಿ {room}, {ROOMS[room]['sharing']} ಹಂಚಿಕೆ. ದೃಢೀಕರಿಸಲು “ಹೌದು” ಅಥವಾ “yes” ಎಂದು ಹೇಳಿ."}
 
 
 async def confirm_onboarding(oid):
