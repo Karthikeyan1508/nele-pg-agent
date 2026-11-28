@@ -1,6 +1,6 @@
 # ElevenLabs setup
 
-> The agents described below are already created in the workspace; their IDs, tools and the Nasiko wiring are in `NASIKO_SETUP.md`. The chat LLM that was removed with Sarvam now comes back through the Nasiko agents.
+> The agents described below are already created in the workspace; their tools are described below. The chat model runs inside the backend (see README).
 
 ElevenLabs replaces all of Sarvam: text-to-speech (`/v1/text-to-speech`), speech-to-text (Scribe, `/v1/speech-to-text`) and phone agents (ElevenLabs Agents). Everything runs in mock mode without `ELEVENLABS_API_KEY`.
 
@@ -60,7 +60,7 @@ Nothing here has been run against a live account. Check in a first test: that th
 
 ## Enquiry calls (nele-grievance-enquiry)
 
-- The agent answers from facts written into its prompt (address, rents, deposit) and uses one fast tool, `get_pg_facts` (`GET /voice-tools/facts`, a plain database read), only for live vacancies. It used to call the Nasiko enquiry agent on every turn, which added about 5 seconds per answer. If rents or the address change, update the prompt in the ElevenLabs dashboard.
+- The agent answers from facts written into its prompt (address, rents, deposit) and uses one fast tool, `get_pg_facts` (`GET /voice-tools/facts`, a plain database read), only for live vacancies. It used to call a separate chat agent on every turn, which added about 5 seconds per answer. If rents or the address change, update the prompt in the ElevenLabs dashboard.
 - It asks when the caller plans to join and their name, and invites interested callers to visit the PG to finalise and onboard. Data collection fields: `issue`, `urgency` (complaints), `name`, `interest`, `join_date`, `visit_interest` (`yes`, `maybe`, `no`).
 - The post-call webhook decides enquiry or complaint from those fields, not only from the caller id, so a caller whose number is also a tenant's still lands on the Enquiries page. Enquiries show when they plan to join and the visit answer.
 - After an enquiry call the caller gets a WhatsApp summary. See `WA_ENQUIRY_TEMPLATE` in `.env.example`.
@@ -71,5 +71,5 @@ Nothing here has been run against a live account. Check in a first test: that th
 - Complaints: if the tenant does not say where the problem is, the agent asks whether it is in their own room (it knows the room number) or elsewhere, and records the place in `issue`.
 - Language: a tenant whose language is Hindi is greeted in Hindi and the agent runs in Hindi. Other languages keep the English agent but are told to speak the tenant's language (prompt only). Only `hi` and `en` change the agent's recognition language, because those are the ones confirmed supported.
 - Outbound calls (rent reminder, onboarding) do the same through `el_outbound`: language override plus a Hindi opening line for Hindi tenants. Both agents allow `first_message` and `language` overrides for this.
-- Latency: all three agents use `gemini-3.5-flash-lite` at minimal reasoning on the fast tier, 150 token cap, eager turn-taking with speculative turns. The enquiry agent has no per-turn tool. The rent agent still calls `ask_nele_tenant` (Nasiko) only when it must create a payment link or record a promise, which is slower.
+- Latency: all three agents use `gemini-3.5-flash-lite` at minimal reasoning on the fast tier, 150 token cap, eager turn-taking with speculative turns. The enquiry agent has no per-turn tool. The rent agent still calls `ask_nele_tenant` only when it must create a payment link or record a promise, which is slower.
 - Demo staff are seeded on an empty `employees` table (`seed_employees` in `app.py`).

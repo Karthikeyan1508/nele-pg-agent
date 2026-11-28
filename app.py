@@ -36,15 +36,11 @@ WA_SETTLE_TEMPLATE = os.getenv("WA_SETTLE_TEMPLATE", "")  # body vars: name, set
 STT_MODEL = os.getenv("ELEVENLABS_STT_MODEL", "scribe_v2")  # Scribe transcribes in the spoken language: it does not translate
 TTS_MODEL = os.getenv("ELEVENLABS_TTS_MODEL", "eleven_v4_turbo")  # measured on a Kannada rent message: v4_turbo read it back 98% right incl. 11,000; v3 mangled the numbers and drifted
 EL_VOICE = os.getenv("ELEVENLABS_VOICE_ID", "wfWsQvhfrjjDqNkSrkBN")  # the polite female voice every Nele phone agent uses
-NASIKO_URL = os.getenv("NASIKO_URL", "").rstrip("/")  # https://{workspace}.app.nasiko.com (or a self-hosted server)
-NASIKO_USER, NASIKO_PASS = os.getenv("NASIKO_USERNAME", ""), os.getenv("NASIKO_PASSWORD", "")
-NASIKO_KEY, NASIKO_SECRET = os.getenv("NASIKO_ACCESS_KEY", ""), os.getenv("NASIKO_ACCESS_SECRET", "")
-NASIKO_AGENTS = {"owner": os.getenv("NASIKO_OWNER_AGENT", "nele-owner"), "tenant": os.getenv("NASIKO_TENANT_AGENT", "nele-tenant"),
-                 "enquiry": os.getenv("NASIKO_ENQUIRY_AGENT", "nele-tenant")}  # the tenant agent also serves enquiries  # agent names as registered in Nasiko
-NASIKO_CLI_CONFIG = Path(os.getenv("NASIKO_CLI_CONFIG", Path.home() / ".nasiko" / "config.json"))  # token of `nasiko auth login` (Google sign-in has no password)
-NASIKO_CLUSTER = os.getenv("NASIKO_CLUSTER", "free")
-NASIKO_BEARER = os.getenv("NASIKO_TOKEN", "")  # a token from `nasiko auth login` (valid 7 days), for a server that has no CLI login file
-NASIKO = bool(NASIKO_URL and ((NASIKO_USER and NASIKO_PASS) or (NASIKO_KEY and NASIKO_SECRET) or NASIKO_BEARER or NASIKO_CLI_CONFIG.exists()))
+# The chat assistant runs a model of your choice: any OpenAI-compatible endpoint (Groq by default). Several keys may be given, comma separated.
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
+LLM_KEYS = [k.strip() for k in (os.getenv("LLM_API_KEYS") or os.getenv("GROQ_API_KEYS", "")).split(",") if k.strip()]
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+LLM = bool(LLM_KEYS)  # no key: the rule-based assistant answers (offline demo)
 OWNER_PHONE = os.getenv("OWNER_PHONE", "9800000000")
 WA_TOKEN, WA_PHONE_ID = os.getenv("WHATSAPP_TOKEN", ""), os.getenv("WHATSAPP_PHONE_ID", "")
 WA_VERIFY, WA_APP_SECRET = os.getenv("WHATSAPP_VERIFY_TOKEN", "kiraya"), os.getenv("WHATSAPP_APP_SECRET", "")
@@ -201,14 +197,14 @@ async def elevenlabs(path, **kw):
 
 async def english_name(name):
     """A name heard or typed in another script is written in English letters, so the dashboard and records stay readable. ElevenLabs has no
-    transliteration API, so Nasiko's model does it; if that fails the name is kept as given."""
+    transliteration API, so the chat model does it; if that fails the name is kept as given."""
     name = str(name or "").strip()
-    if not name or name.isascii() or not NASIKO:
+    if not name or name.isascii() or not LLM:
         return name
     if ("n", name) in TR_CACHE:
         return TR_CACHE["n", name]
     try:
-        out, _ = await nasiko_ask("owner", "TRANSLITERATE_TO_ENGLISH:" + chr(10) + name)
+        out = await llm_text("You write names in English letters. Reply with only the name transliterated into English letters, nothing else.", name)
     except Exception as e:
         print("transliteration failed:", e)
         return name
@@ -223,18 +219,19 @@ TR_CACHE = {}
 
 
 async def tr(text, lang, fallback=None, src="en-IN"):
-    """ElevenLabs has no translation API. Ready-made translations (fallback) are used first; otherwise Nasiko's language model translates, and the
+    """ElevenLabs has no translation API. Ready-made translations (fallback) are used first; otherwise the chat model translates, and the
     text stays as it is only if that is not possible."""
     if lang == "en" and src == "en-IN":
         return text
     if fallback:
         return fallback
-    if not NASIKO or not text.isascii() or lang not in LANG_NAMES:
+    if not LLM or not text.isascii() or lang not in LANG_NAMES:
         return text
     if (text, lang) in TR_CACHE:
         return TR_CACHE[text, lang]
     try:
-        out, _ = await nasiko_ask("owner", f"TRANSLATE_TO:{LANG_NAMES[lang]}" + chr(10) + text)
+        out = await llm_text(f"You translate messages into {LANG_NAMES[lang]}. Reply with only the translation, written in {LANG_NAMES[lang]} script. "
+                             "Keep names, numbers, amounts, room numbers and links exactly as they are. Add nothing else.", text)
     except Exception as e:
         print("translation failed:", e)
         return text
@@ -323,77 +320,56 @@ def refresh_wallet():
     WALLET_CACHE["expires"] = 0
 
 
-# ---------- nasiko ----------
-NASIKO_TOKEN = {"value": None, "expires": 0.0}
-NASIKO_CONTEXT = {}  # conversation key -> Nasiko session (A2A contextId)
-TOOL_LOG = {}  # turn id -> tool calls the Nasiko agent made through /voice-tools, so the UI still gets links and pending payouts
-
-
-async def nasiko_token():
-    if NASIKO_TOKEN["value"] and NASIKO_TOKEN["expires"] > time.time():
-        return NASIKO_TOKEN["value"]
-    if NASIKO_BEARER:  # the token was given in the environment: it wins over any login, renew it there every 7 days
-        return NASIKO_BEARER
-    if not (NASIKO_USER or NASIKO_KEY):  # use the CLI login: valid 7 days, renew it with `nasiko auth login`
-        try:
-            tok = json.loads(NASIKO_CLI_CONFIG.read_text())["clusters"][NASIKO_CLUSTER]["token"]
-        except (OSError, KeyError, ValueError):
-            raise ToolError("no Nasiko login: run `nasiko auth login`")
-        NASIKO_TOKEN.update(value=tok, expires=time.time() + 300)
-        return tok
-    creds = {"username": NASIKO_USER, "password": NASIKO_PASS} if NASIKO_USER else {"access_key": NASIKO_KEY, "access_secret": NASIKO_SECRET}
-    async with httpx.AsyncClient(timeout=30) as c:
-        r = await c.post(NASIKO_URL + "/api/auth/login", json=creds)
-    r.raise_for_status()
-    j = r.json()
-    NASIKO_TOKEN.update(value=j["token"], expires=time.time() + max(int(j.get("expires_in") or 3600) - 3600, 60))  # sessions last 7 days, no refresh
-    return j["token"]
-
-
-NASIKO_IDS = {}  # agent name -> Nasiko agent id
-
-
-async def nasiko_agent_id(c, name, headers):
-    if name not in NASIKO_IDS:
-        r = await c.get(NASIKO_URL + "/api/agents", headers=headers)
-        r.raise_for_status()
-        NASIKO_IDS.update({a["name"]: a["id"] for a in r.json()})
-    if name not in NASIKO_IDS:
-        raise ToolError(f"Nasiko has no agent named {name}")
-    return NASIKO_IDS[name]
-
-
-async def nasiko_ask(agent, text, context_id=None, metadata=None, calls_out=None):
-    """Send one message to a Nasiko agent over A2A 1.0 through Nasiko's direct agent route (the orchestrator streams SSE).
-    Returns (reply, context_id)."""
-    msg = {"role": "ROLE_USER", "messageId": uuid.uuid4().hex, "parts": [{"text": text}]}
-    if context_id:
-        msg["contextId"] = context_id
-    body = {"jsonrpc": "2.0", "id": uuid.uuid4().hex, "method": "SendMessage", "params": {"message": msg, "metadata": metadata or {}}}
-    async with httpx.AsyncClient(timeout=90) as c:
-        for attempt in (1, 2):
-            headers = {"Authorization": f"Bearer {await nasiko_token()}", "A2A-Version": "1.0"}
-            aid = await nasiko_agent_id(c, NASIKO_AGENTS[agent], headers)
-            r = await c.post(f"{NASIKO_URL}/api/agents/{aid}/jsonrpc", json=body, headers=headers)
-            if r.status_code != 401 or attempt == 2:
+# ---------- chat model ----------
+async def llm_chat(messages, tools=None):
+    """One call to the chat model (any OpenAI-compatible endpoint; Groq by default). Several keys may be given: the next one is tried after
+    a 429, and a 400 (the model sometimes writes a malformed tool call) is asked again up to twice. Returns the reply message."""
+    if not LLM_KEYS:
+        raise ToolError("no chat model configured")
+    body = {"model": LLM_MODEL, "messages": messages, "temperature": 0.2, **({"tools": tools} if tools else {})}
+    bad = 0
+    async with httpx.AsyncClient(timeout=60) as c:
+        for i, key in enumerate(LLM_KEYS):
+            while True:
+                r = await c.post(f"{LLM_BASE_URL}/chat/completions", json=body, headers={"Authorization": f"Bearer {key}"})
+                if r.status_code == 400 and bad < 2:
+                    bad += 1
+                    print("chat model returned 400, asking again:", r.text[:300])
+                    continue
                 break
-            NASIKO_TOKEN["value"] = None  # expired early: read the login again once
-    r.raise_for_status()
-    j = r.json()
-    if j.get("error"):
-        raise ToolError(f"Nasiko: {str(j['error'].get('message'))[:150]}")
-    res = j.get("result") or {}
-    task = res.get("task") or res
-    all_parts = [p for a in task.get("artifacts") or [] for p in a.get("parts") or []]
-    if calls_out is not None:  # the tools the agent used, for links and pending payouts in the chat UI
-        calls_out += [c for p in all_parts if isinstance(p.get("data"), dict) for c in p["data"].get("tool_calls") or []]
-    parts = [p.get("text", "") for p in all_parts]
-    parts = parts or [p.get("text", "") for p in ((task.get("status") or {}).get("message") or {}).get("parts") or []] \
-        or [p.get("text", "") for p in res.get("parts") or []]
-    reply = " ".join(x for x in parts if x).strip()
-    if not reply:
-        raise ToolError("Nasiko agent returned no text")
-    return reply, task.get("contextId") or context_id
+            if r.status_code != 429 or i == len(LLM_KEYS) - 1:
+                break
+    if r.status_code >= 400:
+        raise ToolError(f"chat model {r.status_code}: {r.text[:150]}")
+    return r.json()["choices"][0]["message"]
+
+
+async def llm_text(system, user):
+    return ((await llm_chat([{"role": "system", "content": system}, {"role": "user", "content": user}])).get("content") or "").strip()
+
+
+async def llm_agent_turn(text, role, tenant, history):
+    """The chat assistant: the model reads the conversation, calls the backend's tools directly and answers. Returns (reply, tool calls)."""
+    msgs = [{"role": "system", "content": sys_prompt(role, tenant)}]
+    for _, said, answered in history:
+        msgs += [{"role": "user", "content": said}, {"role": "assistant", "content": re.sub(r" \[tools used: [^\]]*\]$", "", answered)}]
+    msgs.append({"role": "user", "content": text})
+    tools, calls = tool_schemas(role), []
+    for _ in range(5):
+        m = await llm_chat(msgs, tools)
+        if not m.get("tool_calls"):
+            return (m.get("content") or "").strip() or "Done.", calls
+        msgs.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": m["tool_calls"]})
+        for tc in m["tool_calls"]:
+            name = tc["function"]["name"]
+            try:
+                args = json.loads(tc["function"].get("arguments") or "{}")
+            except ValueError:
+                args = {}
+            res = await call_tool(name, args, role, tenant["id"] if tenant else None)
+            calls.append({"tool": name, "args": args, "result": res})
+            msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": json.dumps(res, ensure_ascii=False, default=str)})
+    return "Done.", calls
 
 
 # ---------- events ----------
@@ -811,9 +787,7 @@ def sys_prompt(role, t):
            "write numbers, amounts and room numbers as digits")
     base = (f"You are Nele, the assistant of a PG (paying guest hostel) owner. PG always means paying guest accommodation, never postgraduate; you only help with tenants, rent, rooms, tickets and move-outs. Today is {dt.date.today().isoformat()}. The user may write in any Indian language, even in Roman letters. "
             f"ALWAYS reply in {how}, in one or two short sentences, under 30 words, no markdown, whatever language or script the user wrote in. Never invent data: call tools. "
-            "If a tool returns an error, tell the user that error plainly and say the action was NOT done; never say something was sent, called or added unless a tool result confirms it. "
-            "TRANSLATION MODE: if a message starts with TRANSLATE_TO:<language>, call no tool and add no comment: reply with only the text after it translated into that language, "
-            "keeping names, numbers, amounts, room numbers and links exactly as they are. If it starts with TRANSLITERATE_TO_ENGLISH:, reply with only that name written in English letters. ")
+            "If a tool returns an error, tell the user that error plainly and say the action was NOT done; never say something was sent, called or added unless a tool result confirms it. ")
     if role == "owner":
         return base + ("You talk to the PG owner. Never claim money was sent: prepare_payout only prepares; tell the owner to confirm with PIN in the app. "
                        "For 'who hasn't paid' call get_dues. Tools that call or message tenants, send settlements, approve or reject people, or end move-outs "
@@ -967,20 +941,14 @@ async def agent(text, role, tenant=None):
 
 
 async def agent_turn(text, role, tenant, history):
-    if NASIKO:  # Nasiko is the brain: no rule-based shortcut and no silent fallback when it is down
-        key, turn, calls = conv_key(role, tenant), uuid.uuid4().hex, []
+    if LLM:  # the chat model is the brain: no rule-based shortcut and no silent fallback when it is down
         try:
-            reply, ctx = await nasiko_ask("owner" if role == "owner" else "tenant", text, NASIKO_CONTEXT.get(key),
-                                          {"turn_id": turn, "role": role, "tenant_id": tenant["id"] if tenant else None}, calls)
-            NASIKO_CONTEXT[key] = ctx
-            return reply, calls or TOOL_LOG.pop(turn, [])
+            return await llm_agent_turn(text, role, tenant, history)
         except Exception as e:
-            print("nasiko failed:", e)
-            if role == "owner":  # the owner reads Kannada: a ready-made line, since translating needs Nasiko too
+            print("chat model failed:", e)
+            if role == "owner":  # the owner reads Kannada: a ready-made line, since translating needs the model too
                 return "ಕ್ಷಮಿಸಿ, ಸಹಾಯಕ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", []
-            return "Nasiko is unavailable right now. Please try again in a moment.", []
-        finally:
-            TOOL_LOG.pop(turn, None)
+            return "The assistant is unavailable right now. Please try again in a moment.", []
     if role == "owner" and FAST_OWNER.search(text.lower()) and not re.search(r"\d|call|remind|move|onboard", text.lower()):
         reply, calls = await rules(text, role, tenant)
         if not reply.startswith("Try:"):
@@ -1702,7 +1670,7 @@ def index():
 @app.get("/config")
 def config():
     return {"mock_payments": MOCK_PAYMENTS, "elevenlabs": bool(EK), "whatsapp": bool(WA_TOKEN), "twilio": bool(TW_SID), "voice": VOICE, "property": PROPERTY,
-            "owner_voice": OWNER_VOICE, "nasiko": NASIKO, "owner_phone": last10(OWNER_PHONE)}
+            "owner_voice": OWNER_VOICE, "llm": LLM, "owner_phone": last10(OWNER_PHONE)}
 
 
 @app.post("/tools/{name}")
@@ -1737,7 +1705,7 @@ def tool_schemas(role):
 
 @app.get("/voice-tools/schemas")
 def voice_tool_schemas(request: Request, role: str = "owner", tenant_id: int | None = None):
-    """What a Nasiko agent needs to reason: this backend's system prompt and OpenAI-style tool schemas for a role."""
+    """This backend's system prompt and OpenAI-style tool schemas for a role, for any external agent that wants to use the tools."""
     voice_tool_auth(request)
     if role == "enquiry":
         return {"prompt": enquiry_prompt(), "tools": []}
@@ -1764,8 +1732,8 @@ def mcp_get():
 
 @app.post("/mcp")
 async def mcp_server(request: Request):
-    """The Nele tools as an MCP server (Streamable HTTP), so Nasiko's MCP gateway can govern which agent may call which tool.
-    Register it in Nasiko as an API-key (bearer) connector whose key is ELEVENLABS_TOOL_SECRET. Owner-role tools only."""
+    """The Nele tools as an MCP server (Streamable HTTP) for any MCP client, such as an ElevenLabs agent.
+    Authenticate with a bearer key equal to ELEVENLABS_TOOL_SECRET. Owner-role tools only."""
     supplied = request.headers.get("authorization", "").removeprefix("Bearer ").strip() or request.headers.get("x-voice-key", "")
     if not EL_TOOL_SECRET or not hmac.compare_digest(supplied, EL_TOOL_SECRET):
         raise HTTPException(401, "bad MCP key")
@@ -1811,24 +1779,25 @@ def route_caller(caller):
 
 @app.post("/voice-tools/ask")
 async def voice_tool_ask(request: Request):
-    """The ElevenLabs voice agents' bridge to Nasiko: forwards what the caller said to the Nasiko agent and returns its answer."""
+    """The ElevenLabs agents' bridge to the chat assistant: what the caller said goes to the model, which uses the same tools, and its answer comes back."""
     voice_tool_auth(request)
     b = await request.json()
-    agent = str(b.get("agent") or "")
-    if not NASIKO:
-        raise HTTPException(503, "Nasiko is not configured")
-    if agent == "auto":  # the WhatsApp agent: the caller's number decides who they are
-        agent, b["tenant_id"] = route_caller(b.get("caller"))
-    if agent not in NASIKO_AGENTS:
+    who = str(b.get("agent") or "")
+    if not LLM:
+        raise HTTPException(503, "no chat model configured")
+    if who == "auto":  # the WhatsApp agent: the caller's number decides who they are
+        who, b["tenant_id"] = route_caller(b.get("caller"))
+    if who not in ("owner", "tenant", "enquiry"):
         raise HTTPException(400, "agent must be owner, tenant, enquiry or auto")
-    turn = uuid.uuid4().hex
+    text = str(b.get("text") or "")
     try:
-        reply, ctx = await nasiko_ask(agent, str(b.get("text") or ""), b.get("context_id"),
-                                      {"turn_id": turn, "role": "owner" if agent == "owner" else agent, "tenant_id": b.get("tenant_id")})
+        if who == "enquiry":
+            reply = await llm_text(enquiry_prompt(), text)
+        else:
+            reply, _ = await agent(text, who, tenant_row(int(b["tenant_id"])) if who == "tenant" else None)
     except Exception as e:
-        raise HTTPException(502, f"Nasiko failed: {e}")
-    TOOL_LOG.pop(turn, None)
-    return {"reply": reply, "context_id": ctx}
+        raise HTTPException(502, f"chat model failed: {e}")
+    return {"reply": reply, "context_id": ""}
 
 
 @app.post("/voice-tools/{name}")
@@ -1839,11 +1808,7 @@ async def voice_tool(name: str, request: Request):
     if role not in ("owner", "tenant") or (role == "tenant" and not (tenant_id or "").isdigit()):
         raise HTTPException(400, "role must be owner, or tenant with a tenant_id")
     args = await request.json() if await request.body() else {}
-    res = await call_tool(name, args, role, int(tenant_id) if role == "tenant" else None)
-    turn = request.headers.get("x-nele-turn")
-    if turn:
-        TOOL_LOG.setdefault(turn, []).append({"tool": name, "args": args, "result": res})
-    return res
+    return await call_tool(name, args, role, int(tenant_id) if role == "tenant" else None)
 
 
 @app.get("/dues")

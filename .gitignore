@@ -14,7 +14,6 @@ __pycache__/
 .pytest_cache/
 .tools/
 log/
-nasiko_agents/dist/
 dashboard/node_modules/
 dashboard/.next/
 .claude/settings.local.json

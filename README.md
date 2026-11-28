@@ -61,5 +61,5 @@ Everything money-related goes through a few functions in `app.py`; each runs in 
 | payroll (`run_payroll`) | monthly salaries | RazorpayX payouts with purpose `salary` |
 Move-outs (`/offboarding`) call `t_verify_payee` when the tenant submits bank details and `t_prepare_payout` / `confirm_payout` (kind `deposit`) for the refund, so nothing in the move-out flow needs to change when these go live. Deposit refunds have their own daily cap, `DEPOSIT_PAYOUT_LIMIT` (default 100000).
 
-## Nasiko
-The chat and voice agents run in Nasiko (`nasiko_agents/`, see `NASIKO_SETUP.md`); ElevenLabs voice agents connect to them through `/voice-tools/ask`.
+## Chat model
+The chat assistant calls an OpenAI-compatible model (Groq by default, `GROQ_API_KEYS`, `LLM_MODEL`) directly from the backend, with the same tools. ElevenLabs agents reach it through `/voice-tools/ask`.

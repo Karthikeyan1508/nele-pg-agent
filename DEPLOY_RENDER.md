@@ -11,7 +11,7 @@ Why: ngrok's free plan shows a warning page to every phone browser instead of th
 
 ## Environment variables
 
-Already set on the service (not secret): `PYTHON_VERSION`, `PUBLIC_URL`, `PROPERTY_ADDRESS`, the ElevenLabs agent and phone-number ids, `ELEVENLABS_PHONE_PROVIDER`, `WHATSAPP_PHONE_ID`, `NASIKO_URL`, `CLERK_PUBLISHABLE_KEY`, `CLERK_AUTHORIZED_PARTIES`.
+Already set on the service (not secret): `PYTHON_VERSION`, `PUBLIC_URL`, `PROPERTY_ADDRESS`, the ElevenLabs agent and phone-number ids, `ELEVENLABS_PHONE_PROVIDER`, `WHATSAPP_PHONE_ID`, `CLERK_PUBLISHABLE_KEY`, `CLERK_AUTHORIZED_PARTIES`.
 
 **You paste these in the Render dashboard** (service, Environment). Copy the values from your local `.env`; never put them in the repo:
 
@@ -20,7 +20,7 @@ Already set on the service (not secret): `PYTHON_VERSION`, `PUBLIC_URL`, `PROPER
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | payment links and AutoPay |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_WEBHOOK_SECRET`, `ELEVENLABS_TOOL_SECRET` | voice, calls, webhooks |
 | `WHATSAPP_TOKEN`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | WhatsApp |
-| `NASIKO_USERNAME`, `NASIKO_PASSWORD` | Nasiko agents |
+| `GROQ_API_KEYS`, `LLM_MODEL` | Chat model (comma separated keys) |
 | `OWNER_PHONE`, `PAYOUT_PIN`, `DAILY_PAYOUT_LIMIT` | owner number and payout safety |
 | `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM` | only if Twilio calls are used |
 
@@ -33,7 +33,6 @@ The public pages and webhooks must point at Render, not ngrok:
 1. ElevenLabs: the `get_pg_facts` tool URL, the call-start (initiation) webhook URL, and the workspace post-call webhook URL.
 2. Meta (WhatsApp) app: the webhook callback URL `https://nele-pg.onrender.com/webhooks/whatsapp` and the verify token.
 3. Razorpay: the webhook URL `https://nele-pg.onrender.com/webhooks/razorpay` (same secret).
-4. Nasiko: the agents read `NELE_BACKEND_URL` when they are built and deployed, so rebuild and redeploy `nasiko_agents` with the new address (see `NASIKO_SETUP.md`).
 5. The local dashboard: set `BACKEND_URL=https://nele-pg.onrender.com` in `dashboard/.env.local` and restart it. Owner routes on Render answer only to a valid Clerk login (owner or staff role), so the dashboard works against it after you sign in.
 
 Until step 1 to 4 are done the live phone and WhatsApp flows keep using your local backend through ngrok. Do not run both backends against the same webhooks at once: the two databases are separate.
@@ -42,6 +41,5 @@ Until step 1 to 4 are done the live phone and WhatsApp flows keep using your loc
 
 Done: the ElevenLabs tools (`get_pg_facts`, `ask_nele`, `ask_nele_owner`, `ask_nele_tenant`, `ask_nele_enquiry`), the call-start webhook of the enquiry agent, and the workspace post-call webhook (new webhook `nele-post-call-render`, the old ngrok one is disabled; its signing secret is `ELEVENLABS_WEBHOOK_SECRET` on Render) all point at https://nele-pg.onrender.com. The Nasiko vault secret `NELE_BACKEND_URL` points there too and the agents were re-uploaded as version 1.0.6. The local `.env` has `PUBLIC_URL` set to the Render address.
 
-Still to do by hand: the Meta (WhatsApp) webhook callback URL, the Razorpay webhook URL, and renewing `NASIKO_TOKEN` on Render every 7 days (`nasiko auth login`, then copy the token again).
+Still to do by hand: the Meta (WhatsApp) webhook callback URL, the Razorpay webhook URL.
 
-Known issue: Nasiko's platform language model returned `429 Too Many Requests` on 28 Nov, from both Render and the Nasiko command line, so Nasiko-driven chat and translation fail until that limit clears or you add your own model key in Nasiko (Settings, Secrets, LLM router).

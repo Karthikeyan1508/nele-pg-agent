@@ -37,7 +37,7 @@ Signed-in people with no role see a notice in the dashboard. The sidebar shows w
 - `dashboard/proxy.ts` (Clerk middleware) redirects any signed-out visit to `/sign-in`, including the `/api/*` proxy. Only `/sign-in` and `/sign-up` are open.
 - The browser sends Clerk's `__session` cookie through the `/api` proxy. `clerk_auth.py` accepts that cookie or an `Authorization: Bearer` token, verifies the RS256 signature against Clerk's public keys (fetched once from `https://<your-clerk-domain>/.well-known/jwks.json` and cached), and checks expiry and issuer (and `azp` if `CLERK_AUTHORIZED_PARTIES` is set). Missing or bad token gives 401; wrong role gives 403.
 - Paths in `PUBLIC_PREFIXES` (`/webhooks/`, `/voice-tools/`, `/mcp`, `/pay/`, `/onboard*`, ...) are untouched: they stay reachable and keep their own keys and signatures.
-- Local scripts that call owner routes directly, such as `call-tenant.ps1`, get 401 once Clerk is on. Run them with a session token or leave them for the Nasiko/WhatsApp path.
+- Local scripts that call owner routes directly, such as `call-tenant.ps1`, get 401 once Clerk is on. Run them with a session token or leave them for the WhatsApp path.
 
 Optional env: `CLERK_JWT_KEY` (PEM public key, no network), `CLERK_JWKS_URL`, `CLERK_ISSUER` (default derived from the publishable key).
 

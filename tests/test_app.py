@@ -2,7 +2,7 @@ import hashlib, hmac, json, os, tempfile, time
 
 os.environ.update(DB_PATH=os.path.join(tempfile.mkdtemp(), "t.db"), ELEVENLABS_API_KEY="", RAZORPAY_KEY_ID="",
                   RAZORPAY_KEY_SECRET="", RAZORPAY_WEBHOOK_SECRET="", RAZORPAYX_ACCOUNT_NUMBER="",
-                  RAZORPAY_PAYOUT_MOCK="", NASIKO_URL="", TWILIO_SID="", TWILIO_TOKEN="",
+                  RAZORPAY_PAYOUT_MOCK="", GROQ_API_KEYS="", LLM_API_KEYS="", TWILIO_SID="", TWILIO_TOKEN="",
                   WHATSAPP_TOKEN="", WHATSAPP_APP_SECRET="", OWNER_PHONE="9800000000", PAYOUT_PIN="1234", DAILY_PAYOUT_LIMIT="1000",
                   # blank so tests never place real calls through ElevenLabs, whatever .env holds
                   ELEVENLABS_AGENT_ID="", ELEVENLABS_OWNER_AGENT_ID="", ELEVENLABS_ONBOARD_AGENT_ID="", ELEVENLABS_PHONE_NUMBER_ID="", ELEVENLABS_PHONE_PROVIDER="twilio",
@@ -963,57 +963,42 @@ def test_call_start_webhook_tells_the_agent_who_is_calling(c, monkeypatch):
     assert r["dynamic_variables"]["caller_type"] == "stranger" and "conversation_config_override" not in r
 
 
+def fake_llm(monkeypatch, answers):
+    asked = []
+
+    async def fake_text(system, user):
+        asked.append((system, user))
+        return answers(system, user)
+    monkeypatch.setattr(A, "LLM", True)
+    monkeypatch.setattr(A, "llm_text", fake_text)
+    A.TR_CACHE.clear()
+    return asked
+
+
 def test_owner_replies_in_pure_kannada_and_system_messages_are_translated(monkeypatch):
     import asyncio
-    assert "pure Kannada" in A.sys_prompt("owner", None) and "plain English" not in A.sys_prompt("owner", None)
+    assert "pure Kannada" in A.sys_prompt("owner", None)
     assert "plain English" in A.sys_prompt("tenant", {"name": "X", "room": "1", "id": 1, "language": "en"})
     assert "pure Hindi" in A.sys_prompt("tenant", {"name": "X", "room": "1", "id": 1, "language": "hi"})
-    assert A.EL_VOICE == "wfWsQvhfrjjDqNkSrkBN"  # the female voice, not a male default
-    asked = []
-
-    async def fake_nasiko(agent, text, *a, **k):
-        asked.append(text)
-        return "ಕನ್ನಡ ಅನುವಾದ", "ctx"
-
-    monkeypatch.setattr(A, "NASIKO", "http://nasiko")
-    monkeypatch.setattr(A, "nasiko_ask", fake_nasiko)
-    A.TR_CACHE.clear()
-    assert asyncio.run(A.tr("Rent received.", "kn")) == "ಕನ್ನಡ ಅನುವಾದ" and "Kannada" in asked[0]
-    assert asyncio.run(A.tr("Rent received.", "kn")) == "ಕನ್ನಡ ಅನುವಾದ" and len(asked) == 1  # cached
-    assert asyncio.run(A.tr("Rent received.", "en")) == "Rent received."  # English stays English
-    assert asyncio.run(A.tr("Rent received.", "kn", fallback="ready-made")) == "ready-made"
+    assert A.EL_VOICE == "wfWsQvhfrjjDqNkSrkBN"
+    asked = fake_llm(monkeypatch, lambda s, u: "ಕನ್ನಡ ಅನುವಾದ")
+    assert asyncio.run(A.tr("Rent received.", "kn")) == "ಕನ್ನಡ ಅನುವಾದ" and "Kannada" in asked[0][0] and asked[0][1] == "Rent received."
+    assert asyncio.run(A.tr("Rent received.", "kn")) == "ಕನ್ನಡ ಅನುವಾದ" and len(asked) == 1
+    assert asyncio.run(A.tr("Rent received.", "en")) == "Rent received."
 
 
-def test_names_are_written_in_english_and_translation_uses_a_fixed_protocol(monkeypatch):
+def test_names_are_written_in_english(monkeypatch):
     import asyncio
-    asked = []
-
-    async def fake_nasiko(agent, text, *a, **k):
-        asked.append(text)
-        return ("Karthikeyan" if text.startswith("TRANSLITERATE") else "ಕನ್ನಡ ಅನುವಾದ"), "ctx"
-    monkeypatch.setattr(A, "NASIKO", "http://nasiko")
-    monkeypatch.setattr(A, "nasiko_ask", fake_nasiko)
-    A.TR_CACHE.clear()
-    assert asyncio.run(A.english_name("கார்த்திகேயன்")) == "Karthikeyan" and asked[0] == "TRANSLITERATE_TO_ENGLISH:\nகார்த்திகேயன்"
-    assert asyncio.run(A.english_name("Kiran")) == "Kiran" and len(asked) == 1  # already English: no call
-    assert asyncio.run(A.tr("Welcome", "kn")) == "ಕನ್ನಡ ಅನುವಾದ" and asked[1] == "TRANSLATE_TO:Kannada\nWelcome"
-    assert "TRANSLATE_TO" in A.sys_prompt("owner", None)  # the agent is told how to answer this protocol
-
-    async def chatty(agent, text, *a, **k):
-        return "Sorry, I cannot do that because of many reasons in this long reply here", "ctx"
-    monkeypatch.setattr(A, "nasiko_ask", chatty)
-    A.TR_CACHE.clear()
-    assert asyncio.run(A.english_name("கார்த்திகேயன்")) == "கார்த்திகேயன்"  # a refusal is not a name: keep the original
+    asked = fake_llm(monkeypatch, lambda s, u: "Karthikeyan")
+    assert asyncio.run(A.english_name("கார்த்திகேயன்")) == "Karthikeyan"
+    assert asyncio.run(A.english_name("Kiran")) == "Kiran" and len(asked) == 1
+    fake_llm(monkeypatch, lambda s, u: "Sorry, I cannot do that because of many reasons in this long reply here")
+    assert asyncio.run(A.english_name("கார்த்திகேயன்")) == "கார்த்திகேயன்"
 
 
 def test_a_translation_with_commentary_is_not_used(monkeypatch):
     import asyncio
-
-    async def chatty(agent, text, *a, **k):
-        return "ಡಿಸೆಂಬರ್ 1 " + "ಪ್ರಸ್ತುತ ದಿನಾಂಕ ಮತ್ತು ಸಮಯ ಇದನ್ನು ಬಳಸಿ " * 8, "ctx"
-    monkeypatch.setattr(A, "NASIKO", "http://nasiko")
-    monkeypatch.setattr(A, "nasiko_ask", chatty)
-    A.TR_CACHE.clear()
+    fake_llm(monkeypatch, lambda s, u: "ಡಿಸೆಂಬರ್ 1 " + "ಪ್ರಸ್ತುತ ದಿನಾಂಕ ಮತ್ತು ಸಮಯ ಇದನ್ನು ಬಳಸಿ " * 8)
     assert asyncio.run(A.tr("December 1st", "kn")) == "December 1st"
 
 
@@ -1037,15 +1022,6 @@ def test_failed_call_does_not_send_the_form_and_can_be_retried(c, monkeypatch):
     r2 = asyncio.run(A.t_start_onboarding("Retry Tester", "9876500055", "204"))
     assert A.q("select status from onboarding where id=?", (ob["id"],))[0]["status"] == "cancelled"
     assert asyncio.run(A.confirm_onboarding(r2["onboarding_id"]))["status"] == "calling"
-
-
-def test_nasiko_token_can_come_from_the_environment(monkeypatch):
-    import asyncio
-    monkeypatch.setattr(A, "NASIKO_BEARER", "tok_from_env")
-    monkeypatch.setattr(A, "NASIKO_USER", "someone")  # even with a login configured, the given token is used
-    monkeypatch.setattr(A, "NASIKO_KEY", "")
-    A.NASIKO_TOKEN.update(value=None, expires=0)
-    assert asyncio.run(A.nasiko_token()) == "tok_from_env"
 
 
 def test_spoken_yes_and_no_in_every_script_count():
