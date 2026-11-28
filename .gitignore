@@ -1,0 +1,21 @@
+# secrets and local data: never commit
+.env
+.env.*
+!.env.example
+dashboard/.env*
+kiraya.db
+uploads/
+static/audio/
+payout.txt
+paymentGateway.csv
+
+# build and tool output
+__pycache__/
+.pytest_cache/
+.tools/
+log/
+nasiko_agents/dist/
+dashboard/node_modules/
+dashboard/.next/
+.claude/settings.local.json
+*.bak

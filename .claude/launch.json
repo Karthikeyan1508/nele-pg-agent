@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "nele-backend-paytm", "runtimeExecutable": "python", "runtimeArgs": ["-m", "uvicorn", "app:app", "--port", "8001"], "port": 8001 },
+    { "name": "nele-dashboard-paytm", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "dashboard", "run", "dev", "--", "-p", "3001"], "port": 3001 }
+  ]
+}

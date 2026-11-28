@@ -1,0 +1,8 @@
+[mcp_servers.cashfree]
+url = "https://mcp.cashfree.com/mcp"
+
+[mcp_servers.sarvam-voice-agents]
+url = "https://mcp.sarvam.ai/voice-agents"
+
+[mcp_servers.whatsapp-business-tools]
+url = "https://mcp.facebook.com/whatsapp_business_tools"
