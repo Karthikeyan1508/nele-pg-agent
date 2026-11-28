@@ -332,7 +332,7 @@ TOOL_LOG = {}  # turn id -> tool calls the Nasiko agent made through /voice-tool
 async def nasiko_token():
     if NASIKO_TOKEN["value"] and NASIKO_TOKEN["expires"] > time.time():
         return NASIKO_TOKEN["value"]
-    if NASIKO_BEARER and not (NASIKO_USER or NASIKO_KEY):  # the token was given in the environment: renew it there every 7 days
+    if NASIKO_BEARER:  # the token was given in the environment: it wins over any login, renew it there every 7 days
         return NASIKO_BEARER
     if not (NASIKO_USER or NASIKO_KEY):  # use the CLI login: valid 7 days, renew it with `nasiko auth login`
         try:
