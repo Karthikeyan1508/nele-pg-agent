@@ -79,12 +79,12 @@ def test_razorpay_signature_check(monkeypatch):
 def test_who_has_not_paid(c):
     j = voice(c, "owner", "Yaaru innu kottilla?")
     assert j["tool_calls"][0]["tool"] == "get_dues"
-    assert {d["name"] for d in j["tool_calls"][0]["result"]["dues"]} == {"Keshava", "Dhananjayadas", "Atrinandan"}
+    assert {d["name"] for d in j["tool_calls"][0]["result"]["dues"]} == {"Kiran", "Dhananjayadas", "Atrinandan"}
 
 
 def test_half_now_flow_updates_ledger_and_announces(c):
-    t = tid(c, "Keshava")
-    rent = next(r["rent"] for r in c.get("/tenants/all").json() if r["name"] == "Keshava")
+    t = tid(c, "Kiran")
+    rent = next(r["rent"] for r in c.get("/tenants/all").json() if r["name"] == "Kiran")
     j = voice(c, "tenant", "Half now, half Friday", t)
     assert len(j["links"]) == 1
     link = j["links"][0].rsplit("/", 1)[1]
@@ -94,7 +94,7 @@ def test_half_now_flow_updates_ledger_and_announces(c):
     assert c.post(f"/dev/simulate-payment/{link}").json().get("duplicate")  # idempotent
     ev = c.get(f"/events?after={before}").json()["events"]
     assert ev[-1]["type"] == "payment_received" and ev[-1]["announce"]["lang"] == "kn"
-    row = next(d for d in c.get("/dues").json()["dues"] if d["name"] == "Keshava")
+    row = next(d for d in c.get("/dues").json()["dues"] if d["name"] == "Kiran")
     assert row["paid"] == rent // 2 and row["status"] == "partial"
 
 
@@ -243,7 +243,7 @@ def test_summary_and_settlement(c):
 def test_ledger_history_and_tenant_detail(c):
     L = c.get("/ledger").json()
     assert len(L["months"]) == 4 and len(L["rows"]) == 11
-    d = c.get(f"/tenants/{tid(c, 'Keshava')}").json()
+    d = c.get(f"/tenants/{tid(c, 'Kiran')}").json()
     assert len(d["ledger"]) == 4 and d["payments"] and d["promises"]
     assert c.get("/overview").json()["series"]
 
@@ -267,10 +267,10 @@ def test_collection_call_conversation_and_receipts(c):
     assert "salary" in pr["reason"] and pr["date"] == row["promise_date"]
 
     # ready to pay: link goes to the tenant on WhatsApp
-    assert sim("Keshava", "yes I can pay now")["kind"] == "end"
-    k = c.get(f"/tenants/{tid(c, 'Keshava')}").json()
-    assert next(x for x in c.get("/activity").json()["calls"] if x["id"] == calls["Keshava"])["outcome"] == "will_pay_now"
-    link = next(x for x in A.q("select * from payments where tenant_id=? and paid=0", (tid(c, "Keshava"),)))
+    assert sim("Kiran", "yes I can pay now")["kind"] == "end"
+    k = c.get(f"/tenants/{tid(c, 'Kiran')}").json()
+    assert next(x for x in c.get("/activity").json()["calls"] if x["id"] == calls["Kiran"])["outcome"] == "will_pay_now"
+    link = next(x for x in A.q("select * from payments where tenant_id=? and paid=0", (tid(c, "Kiran"),)))
     sent = A.q("select text from messages where role='tenant' and direction='out' and text like ?", ("%" + link["link_id"] + "%",))
     assert sent  # tenant got the link on WhatsApp
 
@@ -285,11 +285,11 @@ def test_collection_call_conversation_and_receipts(c):
 
 
 def test_whatsapp_owner_chat_and_bad_pin(c):
-    c.post("/whatsapp/simulate", data={"text": "Keshava status"})
+    c.post("/whatsapp/simulate", data={"text": "Kiran status"})
     c.post("/whatsapp/simulate", data={"text": "Electrician Raju ge 100 kodi"})  # prepares only
     c.post("/whatsapp/simulate", data={"text": "confirm 0000"})
     msgs = c.get("/messages").json()
-    assert any("Keshava" in m["text"] for m in msgs if m["direction"] == "out")
+    assert any("Kiran" in m["text"] for m in msgs if m["direction"] == "out")
     assert any("wrong PIN" in m["text"] for m in msgs if m["direction"] == "out")
     pend = [p for p in c.get("/activity").json()["payouts"] if p["status"] == "pending_confirm"]
     for p in pend:
@@ -767,7 +767,7 @@ def test_owner_whatsapp_parity_reads_and_staged_actions(c):
 
 
 def test_owner_runs_a_whole_move_out_on_whatsapp(c):
-    name = "Meera" if A.q("select 1 from tenants where name='Meera' and status='active'") else A.q("select name from tenants where status='active' and name not in ('Keshava','Atrinandan','Dhananjayadas') limit 1")[0]["name"]
+    name = "Meera" if A.q("select 1 from tenants where name='Meera' and status='active'") else A.q("select name from tenants where status='active' and name not in ('Kiran','Atrinandan','Dhananjayadas') limit 1")[0]["name"]
     t = A.q("select id from tenants where name=?", (name,))[0]["id"]
     c.post("/tools/start_offboarding", json={"tenant_name": name, "move_out_date": _in_days(4)})
     assert c.post("/tools/move_out_action", json={"tenant_name": name, "action": "complete"}).json()["error"]  # nothing accepted yet
@@ -919,7 +919,7 @@ def test_names_are_kept_as_given(monkeypatch):
     import asyncio
     # ElevenLabs offers no transliteration, so a name is stored exactly as typed or spoken (trimmed)
     assert asyncio.run(A.english_name("  केशव कार्तिक ")) == "केशव कार्तिक"
-    assert asyncio.run(A.english_name("Keshava Karthik")) == "Keshava Karthik"  # already English: untouched
+    assert asyncio.run(A.english_name("Kiran Karthik")) == "Kiran Karthik"  # already English: untouched
 
 
 def test_enquiry_call_is_an_enquiry_even_from_a_tenant_number(c):
@@ -995,7 +995,7 @@ def test_names_are_written_in_english_and_translation_uses_a_fixed_protocol(monk
     monkeypatch.setattr(A, "nasiko_ask", fake_nasiko)
     A.TR_CACHE.clear()
     assert asyncio.run(A.english_name("கார்த்திகேயன்")) == "Karthikeyan" and asked[0] == "TRANSLITERATE_TO_ENGLISH:\nகார்த்திகேயன்"
-    assert asyncio.run(A.english_name("Keshava")) == "Keshava" and len(asked) == 1  # already English: no call
+    assert asyncio.run(A.english_name("Kiran")) == "Kiran" and len(asked) == 1  # already English: no call
     assert asyncio.run(A.tr("Welcome", "kn")) == "ಕನ್ನಡ ಅನುವಾದ" and asked[1] == "TRANSLATE_TO:Kannada\nWelcome"
     assert "TRANSLATE_TO" in A.sys_prompt("owner", None)  # the agent is told how to answer this protocol
 

@@ -158,10 +158,10 @@ def seed_employees():
 def seed():
     if q("select 1 from tenants"):
         return
-    # (name, phone, language, late payer). Only Keshava, Dhananjayadas and Atrinandan are unpaid this month; the rest are paid demo tenants.
+    # (name, phone, language, late payer). Only Kiran, Dhananjayadas and Atrinandan are unpaid this month; the rest are paid demo tenants.
     # Tenants are spread randomly over the rooms, never beyond a room's bed count (fixed seed, so the layout is stable).
-    # Keshava (a test phone, not the owner's number 9839836947) is a temporary extra late payer for testing; remove before the hackathon demo.
-    rows = [("Keshava", "9902704070", "en", 1), ("Dhananjayadas", "9482163328", "en", 1),
+    # Kiran is an extra late payer for the demo (his number is not the owner or demo-caller number).
+    rows = [("Kiran", "9800000101", "en", 1), ("Dhananjayadas", "9482163328", "en", 1),
             ("Rahul", "9800000102", "hi", 0), ("Sneha", "9800000103", "bn", 0),
             ("Arjun", "9800000104", "ml", 0), ("Meera", "9800000105", "ml", 0),
             ("Rohan", "9800000201", "hi", 0), ("Priya", "9800000202", "bn", 0),
