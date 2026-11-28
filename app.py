@@ -163,7 +163,7 @@ def seed():
             ("Arjun", "9800000104", "ml", 0), ("Meera", "9800000105", "ml", 0),
             ("Rohan", "9800000201", "hi", 0), ("Priya", "9800000202", "bn", 0),
             ("Vikram", "9800000203", "hi", 0), ("Joseph", "9800000204", "ml", 0),
-            ("Atrinandan", "7019209511", "en", 1)]
+            ("Atrinandan", os.getenv("ATRINANDAN_PHONE") or "7019209511", "en", 1)]
     if os.getenv("DEMO_CALLER_PHONE"):  # a late payer on the demo caller's own phone, so the rent call works on a fresh database
         rows.append(("Keshava", os.environ["DEMO_CALLER_PHONE"], "en", 1))
     rng = random.Random(7)
