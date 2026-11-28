@@ -12,8 +12,9 @@ from fastapi.responses import JSONResponse
 ROLE = os.getenv("NELE_ROLE", "owner")
 BACKEND = os.getenv("NELE_BACKEND_URL", "").rstrip("/")  # public URL of the Nele backend
 KEY = os.getenv("NELE_TOOL_SECRET", "")  # same value as ELEVENLABS_TOOL_SECRET on the backend
-LLM_URL = os.getenv("OPENAI_BASE_URL", "").rstrip("/")  # injected by Nasiko: its OpenAI-compatible router
-LLM_KEY = os.getenv("OPENAI_API_KEY", "")  # injected by Nasiko: the agent token
+# Your own OpenAI-compatible model (secrets NELE_LLM_URL and NELE_LLM_KEY in the Nasiko vault) wins over Nasiko's shared router, which can return 429.
+LLM_URL = (os.getenv("NELE_LLM_URL") or os.getenv("OPENAI_BASE_URL", "")).rstrip("/")  # otherwise injected by Nasiko: its OpenAI-compatible router
+LLM_KEY = os.getenv("NELE_LLM_KEY") or os.getenv("OPENAI_API_KEY", "")  # otherwise injected by Nasiko: the agent token
 GW_URL, GW_TOKEN = os.getenv("MCP_GATEWAY_URL", ""), os.getenv("MCP_GATEWAY_TOKEN", "")  # injected by Nasiko: the MCP gateway the owner agent calls tools through
 MODEL = os.getenv("NELE_MODEL") or os.getenv("OPENAI_MODEL") or "gpt-4o-mini"
 CARD = json.loads((Path(__file__).parent / "AgentCard.json").read_text(encoding="utf-8"))
