@@ -40,7 +40,7 @@ asiko.exe chat -a nele-owner "Who has not paid rent this month?"
 
 ### (older notes)
 1. Backend must be reachable from Nasiko Cloud: set `PUBLIC_URL` to your https tunnel and keep the backend running.
-2. Put `NASIKO_URL`, `NASIKO_USERNAME`, `NASIKO_PASSWORD` in `.env` (local only), and make sure `ELEVENLABS_TOOL_SECRET` is set (already generated).
+2. Put `NASIKO_URL`, `NASIKO_USERNAME`, `NASIKO_PASSWORD` (or, on a server with no CLI login, `NASIKO_TOKEN` from `nasiko auth login`, renewed every 7 days) in `.env` (local only), and make sure `ELEVENLABS_TOOL_SECRET` is set (already generated).
 3. `python nasiko_agents/build.py --deploy` builds the two zips and uploads them (`POST /api/agents/upload`, env `NELE_BACKEND_URL` and `NELE_TOOL_SECRET`). Without `--deploy` it only writes `nasiko_agents/dist/*.zip`, which you can also upload in the Nasiko dashboard or with `nasiko deploy`.
 4. Restart the backend: with `NASIKO_URL` and credentials set it routes chat through Nasiko.
 

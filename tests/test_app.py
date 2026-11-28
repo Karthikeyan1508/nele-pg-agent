@@ -1037,3 +1037,12 @@ def test_failed_call_does_not_send_the_form_and_can_be_retried(c, monkeypatch):
     r2 = asyncio.run(A.t_start_onboarding("Retry Tester", "9876500055", "204"))
     assert A.q("select status from onboarding where id=?", (ob["id"],))[0]["status"] == "cancelled"
     assert asyncio.run(A.confirm_onboarding(r2["onboarding_id"]))["status"] == "calling"
+
+
+def test_nasiko_token_can_come_from_the_environment(monkeypatch):
+    import asyncio
+    monkeypatch.setattr(A, "NASIKO_BEARER", "tok_from_env")
+    monkeypatch.setattr(A, "NASIKO_USER", "")
+    monkeypatch.setattr(A, "NASIKO_KEY", "")
+    A.NASIKO_TOKEN.update(value=None, expires=0)
+    assert asyncio.run(A.nasiko_token()) == "tok_from_env"

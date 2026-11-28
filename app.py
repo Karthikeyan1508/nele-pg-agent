@@ -43,7 +43,8 @@ NASIKO_AGENTS = {"owner": os.getenv("NASIKO_OWNER_AGENT", "nele-owner"), "tenant
                  "enquiry": os.getenv("NASIKO_ENQUIRY_AGENT", "nele-tenant")}  # the tenant agent also serves enquiries  # agent names as registered in Nasiko
 NASIKO_CLI_CONFIG = Path(os.getenv("NASIKO_CLI_CONFIG", Path.home() / ".nasiko" / "config.json"))  # token of `nasiko auth login` (Google sign-in has no password)
 NASIKO_CLUSTER = os.getenv("NASIKO_CLUSTER", "free")
-NASIKO = bool(NASIKO_URL and ((NASIKO_USER and NASIKO_PASS) or (NASIKO_KEY and NASIKO_SECRET) or NASIKO_CLI_CONFIG.exists()))
+NASIKO_BEARER = os.getenv("NASIKO_TOKEN", "")  # a token from `nasiko auth login` (valid 7 days), for a server that has no CLI login file
+NASIKO = bool(NASIKO_URL and ((NASIKO_USER and NASIKO_PASS) or (NASIKO_KEY and NASIKO_SECRET) or NASIKO_BEARER or NASIKO_CLI_CONFIG.exists()))
 OWNER_PHONE = os.getenv("OWNER_PHONE", "9800000000")
 WA_TOKEN, WA_PHONE_ID = os.getenv("WHATSAPP_TOKEN", ""), os.getenv("WHATSAPP_PHONE_ID", "")
 WA_VERIFY, WA_APP_SECRET = os.getenv("WHATSAPP_VERIFY_TOKEN", "kiraya"), os.getenv("WHATSAPP_APP_SECRET", "")
@@ -331,6 +332,8 @@ TOOL_LOG = {}  # turn id -> tool calls the Nasiko agent made through /voice-tool
 async def nasiko_token():
     if NASIKO_TOKEN["value"] and NASIKO_TOKEN["expires"] > time.time():
         return NASIKO_TOKEN["value"]
+    if NASIKO_BEARER and not (NASIKO_USER or NASIKO_KEY):  # the token was given in the environment: renew it there every 7 days
+        return NASIKO_BEARER
     if not (NASIKO_USER or NASIKO_KEY):  # use the CLI login: valid 7 days, renew it with `nasiko auth login`
         try:
             tok = json.loads(NASIKO_CLI_CONFIG.read_text())["clusters"][NASIKO_CLUSTER]["token"]
