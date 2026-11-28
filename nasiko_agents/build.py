@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 ROOT = HERE.parent
 DIST = HERE / "dist"
-VERSION = "1.0.5"
+VERSION = "1.0.6"
 AGENTS = {
     "nele-owner": ("owner", "Assistant for the PG owner: dues, rooms, tickets, onboarding, move-outs and payouts (payouts are only prepared; the owner confirms with a PIN).",
                    [("rent-dues", "Rent dues", "Who has not paid, monthly summary, payment links and reminders.", ["rent"]),

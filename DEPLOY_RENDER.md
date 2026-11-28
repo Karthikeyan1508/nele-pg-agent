@@ -37,3 +37,11 @@ The public pages and webhooks must point at Render, not ngrok:
 5. The local dashboard: set `BACKEND_URL=https://nele-pg.onrender.com` in `dashboard/.env.local` and restart it. Owner routes on Render answer only to a valid Clerk login (owner or staff role), so the dashboard works against it after you sign in.
 
 Until step 1 to 4 are done the live phone and WhatsApp flows keep using your local backend through ngrok. Do not run both backends against the same webhooks at once: the two databases are separate.
+
+## Cutover status (28 Nov 2026)
+
+Done: the ElevenLabs tools (`get_pg_facts`, `ask_nele`, `ask_nele_owner`, `ask_nele_tenant`, `ask_nele_enquiry`), the call-start webhook of the enquiry agent, and the workspace post-call webhook (new webhook `nele-post-call-render`, the old ngrok one is disabled; its signing secret is `ELEVENLABS_WEBHOOK_SECRET` on Render) all point at https://nele-pg.onrender.com. The Nasiko vault secret `NELE_BACKEND_URL` points there too and the agents were re-uploaded as version 1.0.6. The local `.env` has `PUBLIC_URL` set to the Render address.
+
+Still to do by hand: the Meta (WhatsApp) webhook callback URL, the Razorpay webhook URL, and renewing `NASIKO_TOKEN` on Render every 7 days (`nasiko auth login`, then copy the token again).
+
+Known issue: Nasiko's platform language model returned `429 Too Many Requests` on 28 Nov, from both Render and the Nasiko command line, so Nasiko-driven chat and translation fail until that limit clears or you add your own model key in Nasiko (Settings, Secrets, LLM router).
