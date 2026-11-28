@@ -1,7 +1,7 @@
 {
   "name": "nele-tenant",
   "description": "Assistant for one tenant (pending rent, payment links, promises to pay, complaints) that also answers prospective tenants about rent, vacancies, deposit and the address.",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "supportedInterfaces": [
     {
       "url": "http://localhost:8000/jsonrpc",

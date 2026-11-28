@@ -1,7 +1,7 @@
 {
   "name": "nele-owner",
   "description": "Assistant for the PG owner: dues, rooms, tickets, onboarding, move-outs and payouts (payouts are only prepared; the owner confirms with a PIN).",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "supportedInterfaces": [
     {
       "url": "http://localhost:8000/jsonrpc",

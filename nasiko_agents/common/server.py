@@ -101,11 +101,15 @@ async def think(text, meta, traceparent, calls):
         spec = {**spec, "tools": tools}
     system = spec["prompt"].replace("ALWAYS reply in plain English only (it is translated afterwards)", "Reply in the language the user wrote in")
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": text}]
-    headers = {"Authorization": f"Bearer {LLM_KEY}", **({"traceparent": traceparent} if traceparent else {})}  # the router needs the live flow
     for _ in range(5):
         body = {"model": MODEL, "messages": msgs, "temperature": 0.2, **({"tools": spec["tools"]} if spec["tools"] else {})}
+        keys = [k.strip() for k in LLM_KEY.split(",") if k.strip()] or [""]  # several keys may be given, comma separated: the next one is tried after a 429
         async with httpx.AsyncClient(timeout=90) as c:
-            r = await c.post(f"{LLM_URL}/chat/completions", json=body, headers=headers)
+            for i, key in enumerate(keys):
+                headers = {"Authorization": f"Bearer {key}", **({"traceparent": traceparent} if traceparent else {})}  # the router needs the live flow
+                r = await c.post(f"{LLM_URL}/chat/completions", json=body, headers=headers)
+                if r.status_code != 429 or i == len(keys) - 1:
+                    break
         r.raise_for_status()
         m = r.json()["choices"][0]["message"]
         if not m.get("tool_calls"):

@@ -82,3 +82,14 @@ The copy runs it as `ngrok http --url=lubricant-shaft-favorite.ngrok-free.dev 80
 - With `NASIKO_URL` set, the backend no longer falls back to the rule-based assistant: a failure answers "Nasiko is unavailable right now". Without Nasiko configured (offline demo) the rule-based assistant still answers.
 - Redeploy with a new `VERSION` each time, then `nasiko restart <agent>`; a re-upload alone sometimes keeps serving the old container for a while.
 - If every agent answers with a 429 from `/v1/chat/completions`, the platform LLM key is rate limited: add your own provider key in Nasiko (Settings > Secrets, then the LLM router config).
+
+## Own model (fixes 429 from Nasiko's shared router)
+
+The agents use an OpenAI-compatible model of your own when these vault secrets exist, otherwise Nasiko's shared router: `NELE_LLM_URL`, `NELE_LLM_KEY` (several keys may be comma separated: the next one is tried after a 429) and `NELE_MODEL`. Currently set to Groq (`https://api.groq.com/openai/v1`, model `openai/gpt-oss-120b`):
+
+```
+.\.tools\nasiko.exe secrets set NELE_LLM_URL https://api.groq.com/openai/v1
+.\.tools\nasiko.exe secrets set NELE_LLM_KEY <key1>,<key2>,<key3>
+.\.tools\nasiko.exe secrets set NELE_MODEL openai/gpt-oss-120b
+```
+Then bump `VERSION` in `build.py`, rebuild and upload both agents (version 1.0.8 is the first to read the comma separated keys).
