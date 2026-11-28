@@ -150,7 +150,7 @@ def test_chat_goes_to_nasiko_with_tool_results_and_falls_back(c, monkeypatch):
         raise A.ToolError("Nasiko down")
     monkeypatch.setattr(A, "nasiko_ask", down)
     reply, tools = asyncio.run(A.agent("who has not paid", "owner"))
-    assert reply.startswith("Nasiko is unavailable") and tools == []  # no silent fallback to the rule-based assistant
+    assert reply.startswith("ಕ್ಷಮಿಸಿ") and tools == []  # no silent fallback to the rule-based assistant
     monkeypatch.setattr(A, "NASIKO", False)  # without Nasiko configured (offline demo) the rule-based assistant still answers
     reply, tools = asyncio.run(A.agent("who has not paid", "owner"))
     assert tools and tools[0]["tool"] == "get_dues"
